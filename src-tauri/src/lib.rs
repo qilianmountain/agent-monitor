@@ -715,6 +715,18 @@ fn ensure_settings_window(app: &AppHandle, settings: &Settings) -> Option<tauri:
 /// Show/focus the single settings window. Opening Settings is an explicit user
 /// action, so focusing it is correct; the app stays accessory (no Dock icon).
 fn show_settings_window(app: &AppHandle) {
+    // WebView2 can deadlock when creating a window inside a synchronous
+    // command or menu callback. Let the event loop return before opening it.
+    #[cfg(target_os = "windows")]
+    {
+        let handle = app.clone();
+        tauri::async_runtime::spawn_blocking(move || show_settings_window_inner(&handle));
+    }
+    #[cfg(not(target_os = "windows"))]
+    show_settings_window_inner(app);
+}
+
+fn show_settings_window_inner(app: &AppHandle) {
     let settings = settings_snapshot(app);
     let Some(win) = ensure_settings_window(app, &settings) else {
         return;
@@ -1191,8 +1203,8 @@ fn get_pet_state(state: State<'_, AppState>) -> pet::PetStateView {
 }
 
 /// Expand/collapse the pet. `focus` is only set for explicit clicks (never for
-/// hover/automatic expansion) so the popover can lose key focus — and therefore
-/// collapse — when the user clicks elsewhere, without stealing focus on hover.
+/// hover/automatic expansion) so keyboard interaction works without stealing
+/// focus when the pointer merely passes over the pet.
 #[tauri::command]
 fn set_expanded(
     app: AppHandle,
@@ -1216,14 +1228,13 @@ fn set_expanded(
     }
 }
 
-/// Collapse the expanded popover. `force` bypasses the post-resize suppression
-/// window and is used for explicit dismissals (click outside / Escape / blur);
-/// the 800 ms mouse-leave path keeps respecting it to avoid self-collapse.
+/// Ignore delayed mouse-leave requests after switching to manual mode.
+/// Escape and hover-mode blur bypass the post-resize suppression window.
 #[tauri::command]
 fn request_collapse(app: AppHandle, state: State<'_, AppState>, force: Option<bool>) {
     let (mode, suppressed) = {
         let rt = state.inner.lock().unwrap();
-        (rt.state.mode, now_millis() < rt.suppress_until_ms)
+        (rt.state.mode, rt.settings.manual_panel || now_millis() < rt.suppress_until_ms)
     };
     if mode == PetMode::Expanded && (force == Some(true) || !suppressed) {
         enter_mode(&app, PetMode::Collapsed, true);
@@ -2478,7 +2489,7 @@ fn cursor_point() -> Option<(f64, f64)> {
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn cursor_point() -> Option<(f64, f64)> { None }
 
-/// Expanded-panel dismissal fallback. The panel closes on window blur
+/// Hover-mode dismissal fallback. The panel closes on window blur
 /// ("click anywhere else"); if the blur never reaches the webview — focus
 /// was never acquired, or the event was lost — an unfocused panel with the
 /// cursor parked elsewhere is exactly "the user clicked somewhere else", so
@@ -2489,10 +2500,12 @@ fn expanded_outside_dismissal(app: &AppHandle, win: &WebviewWindow, step: u64) {
         return; // ≈200 ms cadence
     }
     let state = app.state::<AppState>();
-    let mode = state.inner.lock().unwrap().state.mode;
-    if mode != PetMode::Expanded {
-        state.inner.lock().unwrap().expanded_dismiss_grace = 0;
-        return;
+    {
+        let mut rt = state.inner.lock().unwrap();
+        if rt.settings.manual_panel || rt.state.mode != PetMode::Expanded {
+            rt.expanded_dismiss_grace = 0;
+            return;
+        }
     }
     let rect = tracked_rect(app, win);
     let (screens, idx) = screen_for(win, &rect);
@@ -2529,7 +2542,7 @@ fn expanded_outside_dismissal(app: &AppHandle, win: &WebviewWindow, step: u64) {
         );
     }
     let mut rt = state.inner.lock().unwrap();
-    if inside {
+    if inside || rt.settings.manual_panel || rt.state.mode != PetMode::Expanded {
         rt.expanded_dismiss_grace = 0;
         return;
     }
@@ -2609,20 +2622,13 @@ fn handle_window_moved(app: AppHandle) {
                 f64::from(rt.settings.hidden_sliver) * scale,
             )
         };
-        // Mascot release: no edge snapping — the engine takes the recorded
-        // trajectory as a throw and the ticker re-places the window.
-        let is_mascot = {
-            let state = app.state::<AppState>();
-            let rt = state.inner.lock().unwrap();
-            rt.settings.pet_kind == PetKind::Mascot && rt.mascot.ready()
-        };
-        // Only ROAMING pets bypass the classic settle (they throw from the
-        // drag trajectory instead of snapping). State pets are the classic
-        // pet with different artwork: they snap and persist like before.
+        // A dragged manual panel must stay expanded even with a roaming pet.
+        // Only the roaming pet itself should be thrown instead of snapping.
         let is_roaming = {
             let state = app.state::<AppState>();
             let rt = state.inner.lock().unwrap();
-            rt.settings.pet_kind == PetKind::Mascot
+            !(rt.settings.manual_panel && mode_before == PetMode::Expanded)
+                && rt.settings.pet_kind == PetKind::Mascot
                 && rt.mascot.ready()
                 && rt.mascot.window_policy() == pet_engine::backend::WindowPolicy::FollowsAnchor
         };

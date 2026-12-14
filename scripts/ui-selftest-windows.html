@@ -16,6 +16,16 @@ function sleep(ms) { return new Promise(function (resolve) { setTimeout(resolve,
     }
     var d = frame.contentDocument;
     check('Windows metadata reaches Settings', t.meta.platform === 'windows');
+    t.selectGroup('pet'); await sleep(50);
+    var manual = d.querySelector('[data-setting="manual_panel"]');
+    check('Windows defaults to click mode without hover timers',
+      manual && manual.checked && !d.querySelector('[data-setting="collapse_delay_ms"]'));
+    if (manual) {
+      manual.click(); await sleep(120);
+      check('turning off click mode restores hover settings',
+        !!d.querySelector('[data-setting="hover_expand_ms"]') &&
+        !!d.querySelector('[data-setting="collapse_delay_ms"]'));
+    }
     t.selectGroup('jump'); await sleep(50);
     check('Windows jump capabilities are explained', !!d.querySelector('[data-windows-jump]'));
     check('macOS permission actions are absent', !d.querySelector('[data-action="request-accessibility"]') && !d.querySelector('[data-action="reset-permissions"]'));

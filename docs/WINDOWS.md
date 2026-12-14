@@ -28,6 +28,10 @@ Windows paths (escape backslashes in JSON, or use forward slashes).
 
 ## Features and limits
 
+- Click the pet to open the sessions panel. It stays open when you move the
+  pointer away or switch apps. Click the top-right arrow or press Esc to close
+  it. Turn off **Settings → Desktop Pet → Keep panel open** to restore hover
+  expansion and automatic collapse.
 - Desktop pet artwork and animations, tray controls, edge snapping/hiding,
   settings, pinned/custom-named conversations and unread completion markers.
 - Windows process detection uses the native process snapshot API.

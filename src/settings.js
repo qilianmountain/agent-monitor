@@ -111,6 +111,7 @@ function defaultSettings() {
     retention_hours: 6,
     enabled_agents: { codex: true, dsh: true, zcode: true, claude_code: true, antigravity: true },
     max_visible_rows: 5,
+    manual_panel: MOCK && queryParam('platform') === 'windows',
     hover_expand_ms: 150,
     collapse_delay_ms: 800,
     snap_distance: 16,
@@ -197,6 +198,7 @@ function resetScope(settings, scope) {
     out.enabled_agents = clone(d.enabled_agents);
     out.max_visible_rows = d.max_visible_rows;
   } else if (scope === 'pet') {
+    out.manual_panel = d.manual_panel;
     out.hover_expand_ms = d.hover_expand_ms;
     out.collapse_delay_ms = d.collapse_delay_ms;
     out.snap_distance = d.snap_distance;
@@ -305,7 +307,8 @@ var I18N = {
         desc: 'Show a notch panel at the top of the screen: agent status dots, hover to expand sessions, click a row to jump. The pet keeps running alongside it.'
       },
       islandNote: 'Hugs the notch on notched displays; elsewhere it floats at the top centre of the main display. The pet keeps its own show/hide controls.',
-      gestures: 'Hover',
+      gestures: 'Session panel',
+      manualPanel: { label: 'Keep panel open', desc: 'Click to expand. Use the collapse button or Esc to close. Hover is disabled.' },
       hover: { label: 'Expand delay', desc: 'How long the pointer rests before the pet opens.' },
       collapse: { label: 'Collapse delay', desc: 'Grace period after the pointer leaves.' },
       edges: 'Edges',
@@ -589,7 +592,8 @@ var I18N = {
         desc: '在屏幕顶部显示灵动岛：常驻各 Agent 状态点，悬停展开会话列表，点行直接跳转。桌宠照常运行，两者可同时存在。'
       },
       islandNote: '有刘海的屏幕贴住刘海；没有刘海时在主屏顶部中央悬浮显示。桌宠的显示与隐藏仍由托盘菜单控制。',
-      gestures: '悬停',
+      gestures: '会话面板',
+      manualPanel: { label: '保持展开', desc: '点击浮窗展开，移开鼠标或切换窗口时保持展开。点击右上角箭头或按 Esc 收起。' },
       hover: { label: '展开延迟', desc: '指针悬停多久后展开桌宠。' },
       collapse: { label: '收起延迟', desc: '指针离开后的宽限时间。' },
       edges: '边缘',
@@ -2598,8 +2602,14 @@ function buildPet() {
   frag.appendChild(buildIconSection());
   frag.appendChild(buildMascotSection());
   frag.appendChild(section('pet.gestures', card([
-    sliderRow(Object.assign({ key: 'hover_expand_ms', titleKey: 'pet.hover.label', descKey: 'pet.hover.desc', value: settings.hover_expand_ms, unit: 'ms' }, RANGES.hover_expand_ms)),
-    sliderRow(Object.assign({ key: 'collapse_delay_ms', titleKey: 'pet.collapse.label', descKey: 'pet.collapse.desc', value: settings.collapse_delay_ms, unit: 'ms' }, RANGES.collapse_delay_ms))
+    switchRow({
+      key: 'manual_panel',
+      titleKey: 'pet.manualPanel.label',
+      descKey: 'pet.manualPanel.desc',
+      checked: settings.manual_panel
+    }),
+    settings.manual_panel ? null : sliderRow(Object.assign({ key: 'hover_expand_ms', titleKey: 'pet.hover.label', descKey: 'pet.hover.desc', value: settings.hover_expand_ms, unit: 'ms' }, RANGES.hover_expand_ms)),
+    settings.manual_panel ? null : sliderRow(Object.assign({ key: 'collapse_delay_ms', titleKey: 'pet.collapse.label', descKey: 'pet.collapse.desc', value: settings.collapse_delay_ms, unit: 'ms' }, RANGES.collapse_delay_ms))
   ])));
 
   frag.appendChild(section('pet.edges', card([

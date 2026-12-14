@@ -444,6 +444,36 @@ frame.addEventListener('load', async function () {
       'mode=' + T.petState.mode + ' collapses=' + (T.collapseCalls - leaveBefore));
     T.setSettings({ collapse_delay_ms: 800 });
 
+    // Click mode must survive an already armed hover or dismissal timer.
+    var beforeManual = T.snapshot;
+    T.applyPetState({ mode: 'collapsed' });
+    fire(win, app, 'mouseenter');
+    T.setSettings({ manual_panel: true });
+    await sleep(240);
+    check('click mode cancels pending hover expansion', T.petState.mode === 'collapsed');
+    fire(win, doc.getElementById('pet'), 'click');
+    await sleep(40);
+    fire(win, app, 'mouseleave');
+    win.dispatchEvent(new win.Event('blur'));
+    T.render(fixture());
+    await sleep(1450);
+    check('clicked panel stays open across pointer leave, focus loss and refresh',
+      T.petState.mode === 'expanded' && !doc.getElementById('panel').hidden);
+    fire(win, doc.getElementById('collapse-btn'), 'click');
+    await sleep(40);
+    fire(win, app, 'mouseenter');
+    await sleep(240);
+    check('explicit collapse stays closed under pointer', T.petState.mode === 'collapsed');
+    await T.setSettings({ manual_panel: false, collapse_delay_ms: 300 });
+    T.applyPetState({ mode: 'expanded' });
+    fire(win, app, 'mouseleave');
+    T.setSettings({ manual_panel: true });
+    await sleep(900);
+    check('click mode cancels pending dismissal', T.petState.mode === 'expanded');
+    await T.setSettings({ manual_panel: false, collapse_delay_ms: 800 });
+    T.render(beforeManual);
+    T.applyPetState({ mode: 'collapsed' });
+
     // 13. bilingual dictionary completeness for statuses
     var zh = T.languages.indexOf('zh') !== -1;
     check('bilingual dictionaries present', zh);

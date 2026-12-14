@@ -67,6 +67,7 @@ function defaultSettings() {
     retention_hours: 6,
     enabled_agents: { codex: true, dsh: true, zcode: true, claude_code: true, antigravity: true },
     max_visible_rows: 5,
+    manual_panel: false,
     hover_expand_ms: 150,
     collapse_delay_ms: 800,
     snap_distance: 16,
@@ -680,6 +681,11 @@ function applySettings(next) {
   if (!next) return;
   var previous = settings;
   settings = Object.assign({}, settings, next);
+  if (settings.manual_panel) {
+    clearTimeout(hoverTimer);
+    clearTimeout(collapseTimer);
+    hoverTimer = collapseTimer = null;
+  }
 
   lang = resolveLanguage(settings.language);
   appEl.setAttribute('data-lang', lang);
@@ -1374,7 +1380,7 @@ function enterPet() {
   // walks, and hover-expand races the right-click action menu: the panel
   // popped up mid-right-click and the menu vanished. Mascot expands by
   // left-click instead.
-  if (petState.mascot) return;
+  if (settings.manual_panel || petState.mascot) return;
   if (collapseTimer) { clearTimeout(collapseTimer); collapseTimer = null; }
   var mode = petState.mode;
   if (mode === 'collapsed' || mode === 'edge_hidden') {
@@ -1396,7 +1402,7 @@ function leavePet() {
     refreshAutoHide();
     return;
   }
-  if (petState.mode !== 'expanded') return;
+  if (settings.manual_panel || petState.mode !== 'expanded') return;
   // Never drop the collapse: if the pointer leaves inside the post-expand
   // suppression window, collapse as soon as that window plus the user delay has
   // elapsed. (Previously an early leave could leave the panel open forever.)
@@ -1413,12 +1419,12 @@ function leavePet() {
 appEl.addEventListener('mouseenter', enterPet);
 appEl.addEventListener('mouseleave', leavePet);
 
-// Clicking anywhere outside makes the pet window resign key focus. Collapse
+// In hover mode an outside click makes the pet window resign key focus. Collapse
 // immediately (`force`) so an outside click always dismisses the popover, even
 // inside the post-resize suppression window. Hover-expanded panels never focus,
 // so for those the mouse-leave path above handles it.
 window.addEventListener('blur', function () {
-  if (nameDialog) return;
+  if (settings.manual_panel || nameDialog) return;
   if (petState.mode === 'expanded') {
     cancelAutoHide();
     requestCollapse(true);
@@ -1466,8 +1472,7 @@ petEl.addEventListener('click', function (event) {
     dragged = false;
     return;
   }
-  // Explicit click focuses the popover (like a menu-bar panel) so clicking
-  // anywhere else produces a blur that collapses it immediately.
+  // Explicit clicks focus the panel for keyboard interaction.
   setExpanded(true, true);
 });
 petEl.addEventListener('keydown', function (event) {

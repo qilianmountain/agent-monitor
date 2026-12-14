@@ -248,6 +248,8 @@ pub struct Settings {
     pub max_visible_rows: u32,
 
     // Desktop pet
+    /// Keep the session panel open until explicitly dismissed.
+    pub manual_panel: bool,
     pub hover_expand_ms: u64,
     pub collapse_delay_ms: u64,
     pub snap_distance: u32,
@@ -302,6 +304,7 @@ impl Default for Settings {
             retention_hours: 6,
             enabled_agents: EnabledAgents::default(),
             max_visible_rows: 5,
+            manual_panel: cfg!(target_os = "windows"),
             hover_expand_ms: 150,
             collapse_delay_ms: 800,
             snap_distance: 16,
@@ -393,6 +396,7 @@ impl Settings {
                 self.max_visible_rows = d.max_visible_rows;
             }
             SettingsGroup::Pet => {
+                self.manual_panel = d.manual_panel;
                 self.hover_expand_ms = d.hover_expand_ms;
                 self.collapse_delay_ms = d.collapse_delay_ms;
                 self.snap_distance = d.snap_distance;
@@ -756,6 +760,19 @@ mod tests {
         s.antigravity = false;
         assert!(!s.enabled("antigravity"));
         assert!(!s.any());
+    }
+
+    #[test]
+    fn existing_settings_get_the_platform_panel_default_and_keep_explicit_choices() {
+        let mut settings: Settings = serde_json::from_str(r#"{"hover_expand_ms":350}"#).unwrap();
+        let default = cfg!(target_os = "windows");
+        assert_eq!(settings.manual_panel, default);
+        settings.manual_panel = !default;
+        let saved = serde_json::to_string(&settings).unwrap();
+        let mut restored: Settings = serde_json::from_str(&saved).unwrap();
+        assert_eq!(restored.manual_panel, !default);
+        restored.reset_group(SettingsGroup::Pet);
+        assert_eq!(restored.manual_panel, default);
     }
 
     #[test]
